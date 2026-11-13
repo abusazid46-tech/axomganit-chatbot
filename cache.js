@@ -33,21 +33,22 @@ class MathSolutionCache {
   }
 
   /**
-   * Deterministic cache key generation
+   * Deterministic cache key generation with hintMode support
    */
-  generateKey(prompt, mode = 'school', lang = 'as', imageBase64 = null) {
+  generateKey(prompt, mode = 'school', lang = 'as', imageBase64 = null, hintMode = false) {
+    const hintSuffix = hintMode ? ':hint' : '';
     if (imageBase64) {
       const imgFingerprint = imageBase64.slice(0, 2048) + '_' + imageBase64.length;
       const hash = crypto.createHash('md5').update(imgFingerprint + '_' + (prompt || '')).digest('hex');
-      return `img:${hash}:${mode}:${lang}`;
+      return `img:${hash}:${mode}:${lang}${hintSuffix}`;
     }
     const cleanPrompt = this.normalizePrompt(prompt);
     const hash = crypto.createHash('md5').update(cleanPrompt).digest('hex');
-    return `txt:${hash}:${mode}:${lang}`;
+    return `txt:${hash}:${mode}:${lang}${hintSuffix}`;
   }
 
-  get(prompt, mode = 'school', lang = 'as', imageBase64 = null) {
-    const key = this.generateKey(prompt, mode, lang, imageBase64);
+  get(prompt, mode = 'school', lang = 'as', imageBase64 = null, hintMode = false) {
+    const key = this.generateKey(prompt, mode, lang, imageBase64, hintMode);
     const entry = this.map.get(key);
     if (entry) {
       if (Date.now() > entry.expiresAt) {
@@ -61,8 +62,8 @@ class MathSolutionCache {
       }
     }
 
-    // 2. Fallback: Fuzzy / Canonical Vault Match for textbook & PYQ problems
-    if (!imageBase64 && prompt && typeof prompt === 'string') {
+    // 2. Fallback: Fuzzy / Canonical Vault Match for textbook & PYQ problems (skip in hint mode)
+    if (!hintMode && !imageBase64 && prompt && typeof prompt === 'string') {
       const cleanPrompt = this.normalizePrompt(prompt);
       if (cleanPrompt.length >= 25) {
         for (const item of this.vault) {
@@ -86,9 +87,9 @@ class MathSolutionCache {
     return null;
   }
 
-  set(prompt, mode = 'school', lang = 'as', solution, model = 'gemini', imageBase64 = null, ttlMs = null) {
+  set(prompt, mode = 'school', lang = 'as', solution, model = 'gemini', imageBase64 = null, ttlMs = null, hintMode = false) {
     if (!solution || typeof solution !== 'string') return;
-    const key = this.generateKey(prompt, mode, lang, imageBase64);
+    const key = this.generateKey(prompt, mode, lang, imageBase64, hintMode);
 
     if (this.map.size >= this.maxSize) {
       const oldestKey = this.map.keys().next().value;

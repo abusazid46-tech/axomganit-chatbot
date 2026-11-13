@@ -222,6 +222,237 @@
       box-shadow: 0 1px 4px rgba(0,0,0,0.12);
     }
 
+    /* Socratic Hint Mode Header Button */
+    .hint-segment {
+      display: flex;
+      align-items: center;
+    }
+    .hint-mode-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      background: var(--surface-2);
+      border: 1px solid var(--surface-border);
+      color: var(--text-muted);
+      padding: 5px 12px;
+      border-radius: 10px;
+      font-size: 0.8rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.2s ease;
+      font-family: var(--font-main);
+    }
+    .hint-mode-btn:hover {
+      border-color: #f59e0b;
+      color: #f59e0b;
+    }
+    .hint-mode-btn.active {
+      background: linear-gradient(135deg, rgba(245, 158, 11, 0.18), rgba(239, 68, 68, 0.15));
+      border-color: #f59e0b;
+      color: #f59e0b;
+      box-shadow: 0 2px 10px rgba(245, 158, 11, 0.28);
+    }
+    .hint-status-pill {
+      font-size: 0.68rem;
+      padding: 1px 6px;
+      border-radius: 999px;
+      background: rgba(100, 116, 139, 0.25);
+      color: var(--text-dim);
+      font-weight: 700;
+      transition: all 0.2s ease;
+    }
+    .hint-mode-btn.active .hint-status-pill {
+      background: #f59e0b;
+      color: #000;
+    }
+
+    /* Socratic Step-by-Step Progressive Disclosure Card */
+    .socratic-hint-container {
+      background: var(--surface-2);
+      border: 1px solid rgba(245, 158, 11, 0.35);
+      border-radius: 12px;
+      padding: 14px 16px;
+      margin: 8px 0;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      animation: fadeIn 0.25s ease;
+    }
+    .socratic-header-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      border-bottom: 1px dashed var(--surface-border);
+      padding-bottom: 8px;
+    }
+    .socratic-header-title {
+      font-size: 0.92rem;
+      font-weight: 700;
+      color: #f59e0b;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .socratic-stage-tracker {
+      font-size: 0.74rem;
+      color: var(--text-muted);
+      font-weight: 600;
+    }
+    .socratic-step-box {
+      border-radius: 8px;
+      padding: 10px 14px;
+      background: var(--surface-1);
+      border: 1px solid var(--surface-border);
+      animation: fadeIn 0.2s ease;
+    }
+    .socratic-step-box.step-1 {
+      border-left: 4px solid #f59e0b;
+    }
+    .socratic-step-box.step-2 {
+      border-left: 4px solid #3b82f6;
+    }
+    .socratic-step-box.step-full {
+      border-left: 4px solid #10b981;
+    }
+    .btn-reveal-hint {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      background: linear-gradient(135deg, rgba(59, 130, 246, 0.15), rgba(37, 99, 235, 0.2));
+      border: 1px solid rgba(59, 130, 246, 0.5);
+      color: #60a5fa;
+      padding: 9px 14px;
+      border-radius: 8px;
+      font-size: 0.85rem;
+      font-weight: 700;
+      cursor: pointer;
+      transition: all 0.2s ease;
+      width: 100%;
+    }
+    .btn-reveal-hint:hover {
+      background: linear-gradient(135deg, rgba(59, 130, 246, 0.25), rgba(37, 99, 235, 0.3));
+      border-color: #3b82f6;
+      transform: translateY(-1px);
+    }
+    .btn-reveal-full {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      background: linear-gradient(135deg, rgba(16, 185, 129, 0.18), rgba(5, 150, 105, 0.22));
+      border: 1px solid rgba(16, 185, 129, 0.55);
+      color: #34d399;
+      padding: 9px 14px;
+      border-radius: 8px;
+      font-size: 0.85rem;
+      font-weight: 700;
+      cursor: pointer;
+      transition: all 0.2s ease;
+      width: 100%;
+    }
+    .btn-reveal-full:hover {
+      background: linear-gradient(135deg, rgba(16, 185, 129, 0.28), rgba(5, 150, 105, 0.32));
+      border-color: #10b981;
+      transform: translateY(-1px);
+    }
+
+    /* Option Elimination Card (ADRE/APSC Speed Solver) */
+    .elimination-card {
+      background: linear-gradient(145deg, rgba(245, 158, 11, 0.08), rgba(239, 68, 68, 0.05));
+      border: 1px solid rgba(245, 158, 11, 0.4);
+      border-radius: 12px;
+      padding: 12px 14px;
+      margin: 10px 0;
+      animation: fadeIn 0.25s ease;
+    }
+    .elimination-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 8px;
+      padding-bottom: 6px;
+      border-bottom: 1px solid rgba(245, 158, 11, 0.25);
+    }
+    .elimination-title {
+      font-size: 0.88rem;
+      font-weight: 700;
+      color: #f59e0b;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .elimination-badge {
+      background: linear-gradient(135deg, #f59e0b, #d97706);
+      color: #ffffff;
+      font-size: 0.68rem;
+      font-weight: 700;
+      padding: 2px 8px;
+      border-radius: 999px;
+    }
+
+    /* Multi-Question Sheet Detection Card */
+    .multi-q-card {
+      background: var(--surface-1);
+      border: 1px solid rgba(168, 85, 247, 0.45);
+      border-radius: 12px;
+      padding: 14px;
+      margin: 8px 0;
+      box-shadow: 0 4px 16px rgba(168, 85, 247, 0.1);
+      animation: fadeIn 0.25s ease;
+    }
+    .multi-q-header {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 0.92rem;
+      font-weight: 700;
+      color: #c084fc;
+      margin-bottom: 10px;
+    }
+    .multi-q-list {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .multi-q-btn {
+      background: var(--surface-2);
+      border: 1px solid var(--surface-border);
+      color: var(--text-main);
+      padding: 10px 14px;
+      border-radius: 9px;
+      text-align: left;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      transition: all 0.2s ease;
+      font-family: inherit;
+    }
+    .multi-q-btn:hover {
+      border-color: #a855f7;
+      background: rgba(168, 85, 247, 0.12);
+      transform: translateX(3px);
+    }
+    .multi-q-badge {
+      background: rgba(168, 85, 247, 0.2);
+      border: 1px solid rgba(168, 85, 247, 0.4);
+      color: #c084fc;
+      padding: 2px 7px;
+      border-radius: 6px;
+      font-size: 0.72rem;
+      font-weight: 700;
+      flex-shrink: 0;
+    }
+    .multi-q-text {
+      font-size: 0.85rem;
+      color: var(--text-main);
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      flex: 1;
+    }
+
     .header-actions {
       display: flex;
       align-items: center;
@@ -1867,19 +2098,741 @@
       }
     }
 
+    /* ==========================================================================
+       Comprehensive Mobile UI Alignment & Responsive Design System (Phone & Tablet)
+       ========================================================================== */
     @media (max-width: 640px) {
-      .app-container { margin: 0; }
-      .chat-card { height: calc(100dvh - 175px); min-height: 440px; }
-      .cropper-wrapper { height: 260px; }
-      .cropper-toolbar { justify-content: space-between; }
-      .header-branding .brand-sub { display: none; }
-      .msg-content-wrapper { max-width: 92%; }
-      .btn-send span { display: none; }
-      .mode-btn span.mode-label-extra { display: none; }
-      .header-controls { width: 100%; justify-content: space-between; }
-      .lang-btn { padding: 4px 6px; font-size: 0.72rem; }
-      .quiz-modal-card { max-height: 94vh; width: 98%; }
-      .pyq-options-grid { grid-template-columns: 1fr; }
-      .btn-icon-labeled span:last-child { display: none; }
-      .modal-card { padding: 16px; }
+      /* Page Viewport & Root Container */
+      body {
+        padding: 8px 8px 12px 8px;
+        min-height: 100dvh;
+        -webkit-tap-highlight-color: transparent;
+      }
+
+      .app-container {
+        margin: 0;
+        width: 100%;
+        max-width: 100%;
+        gap: 8px;
+      }
+
+      /* Segment 1: Header & Branding Alignment */
+      header {
+        padding: 10px 12px;
+        border-radius: 14px;
+        gap: 8px;
+        align-items: center;
+      }
+
+      .header-branding {
+        gap: 8px;
+        flex: 1;
+        min-width: 0;
+      }
+
+      .brand-logo {
+        width: 38px;
+        height: 38px;
+        font-size: 19px;
+        border-radius: 10px;
+        flex-shrink: 0;
+      }
+
+      .brand-title {
+        font-size: 1.15rem;
+        gap: 6px;
+        flex-wrap: wrap;
+        line-height: 1.25;
+      }
+
+      .brand-badge {
+        font-size: 0.65rem;
+        padding: 1px 6px;
+      }
+
+      .streak-badge {
+        font-size: 0.68rem;
+        padding: 2px 7px;
+        margin-left: 2px;
+      }
+
+      .header-branding .brand-sub {
+        display: none;
+      }
+
+      .header-actions {
+        gap: 5px;
+        flex-shrink: 0;
+        margin-left: auto;
+      }
+
+      .btn-icon {
+        width: 36px;
+        height: 36px;
+        min-width: 36px;
+        padding: 0;
+        font-size: 1rem;
+        border-radius: 9px;
+      }
+
+      .btn-icon-labeled {
+        width: 36px;
+        height: 36px;
+        min-width: 36px;
+        padding: 0;
+        justify-content: center;
+        border-radius: 9px;
+      }
+
+      .btn-icon-labeled span:last-child {
+        display: none;
+      }
+
+      .more-btn-text {
+        display: none !important;
+      }
+
+      .more-tools-dropdown {
+        min-width: 220px;
+        max-width: calc(100vw - 24px);
+        right: 0;
+        padding: 6px;
+        border-radius: 14px;
+      }
+
+      .more-menu-item {
+        padding: 10px 12px;
+        min-height: 42px;
+        font-size: 0.85rem;
+        border-radius: 8px;
+      }
+
+      /* Segment 2 & 3: Mode Segment & Language Segment Controls */
+      .header-controls {
+        width: 100%;
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+        margin-top: 2px;
+      }
+
+      .mode-segment {
+        width: 100%;
+        display: flex;
+        padding: 3px;
+        border-radius: 10px;
+        gap: 3px;
+      }
+
+      .mode-btn {
+        flex: 1;
+        justify-content: center;
+        text-align: center;
+        padding: 7px 8px;
+        font-size: 0.8rem;
+        min-height: 38px;
+        border-radius: 7px;
+      }
+
+      .mode-btn span.mode-label-extra {
+        display: none;
+      }
+
+      .lang-segment {
+        width: 100%;
+        display: flex;
+        padding: 3px;
+        border-radius: 10px;
+        gap: 2px;
+      }
+
+      .lang-btn {
+        flex: 1;
+        justify-content: center;
+        text-align: center;
+        padding: 7px 6px;
+        font-size: 0.78rem;
+        min-height: 36px;
+        border-radius: 7px;
+      }
+
+      .hint-segment {
+        width: 100%;
+        display: flex;
+      }
+
+      .hint-mode-btn {
+        width: 100%;
+        justify-content: center;
+        min-height: 36px;
+        padding: 6px 10px;
+        font-size: 0.8rem;
+        border-radius: 8px;
+      }
+
+      /* Segment 4: Exam Countdown & Daily Challenge */
+      .exam-countdown-bar {
+        padding: 6px 10px;
+        border-radius: 10px;
+        gap: 6px;
+        flex-direction: column;
+        align-items: stretch;
+        margin-bottom: 6px;
+      }
+
+      .exam-ticker-wrap {
+        width: 100%;
+        min-width: 0;
+        overflow-x: auto;
+        padding-bottom: 2px;
+        -webkit-overflow-scrolling: touch;
+        scrollbar-width: none;
+      }
+
+      .countdown-badges-row {
+        gap: 6px;
+      }
+
+      .countdown-badge {
+        padding: 3px 7px;
+        font-size: 0.72rem;
+        flex-shrink: 0;
+      }
+
+      .daily-challenge-btn {
+        width: 100%;
+        justify-content: center;
+        padding: 7px 12px;
+        font-size: 0.8rem;
+        min-height: 36px;
+        border-radius: 8px;
+      }
+
+      /* Segment 5: Chat Card & Messages */
+      .chat-card {
+        height: calc(100dvh - 165px);
+        min-height: 420px;
+        padding: 12px 10px;
+        border-radius: 14px;
+        gap: 6px;
+      }
+
+      .chat-box {
+        padding: 4px 2px;
+        gap: 12px;
+      }
+
+      .msg-group {
+        gap: 8px;
+      }
+
+      .msg-avatar {
+        width: 30px;
+        height: 30px;
+        font-size: 0.82rem;
+        border-radius: 8px;
+      }
+
+      .msg-content-wrapper {
+        max-width: 94%;
+      }
+
+      .msg-bubble {
+        padding: 10px 13px;
+        font-size: 0.9rem;
+        line-height: 1.5;
+        border-radius: 12px;
+      }
+
+      .katex-display {
+        overflow-x: auto;
+        overflow-y: hidden;
+        -webkit-overflow-scrolling: touch;
+        max-width: 100%;
+        margin: 0.4em 0;
+        padding-bottom: 2px;
+      }
+
+      .bubble-actions {
+        gap: 5px;
+        flex-wrap: wrap;
+        margin-top: 6px;
+        padding-top: 6px;
+      }
+
+      .bubble-actions .action-btn {
+        padding: 4px 8px;
+        font-size: 0.74rem;
+        min-height: 30px;
+        border-radius: 6px;
+      }
+
+      /* Segment 6: Quick Math Keypad */
+      .math-keypad {
+        padding: 5px 2px;
+        gap: 5px;
+        -webkit-overflow-scrolling: touch;
+      }
+
+      .key-chip {
+        padding: 6px 11px;
+        font-size: 0.86rem;
+        min-height: 34px;
+        border-radius: 7px;
+        touch-action: manipulation;
+        flex-shrink: 0;
+      }
+
+      /* Segment 7: Examples & PYQ Slider */
+      .examples-container {
+        margin-bottom: 4px;
+      }
+
+      .examples-slider {
+        gap: 6px;
+        padding: 2px 0;
+        -webkit-overflow-scrolling: touch;
+      }
+
+      .example-chip {
+        padding: 5px 10px;
+        font-size: 0.78rem;
+        min-height: 32px;
+        flex-shrink: 0;
+      }
+
+      /* Segment 8: Image Attachment Bar */
+      .image-preview-bar {
+        padding: 6px 10px;
+        gap: 8px;
+        border-radius: 10px;
+        margin-top: 4px;
+      }
+
+      .image-preview-thumb {
+        width: 38px;
+        height: 38px;
+        border-radius: 6px;
+        flex-shrink: 0;
+      }
+
+      .image-preview-name {
+        font-size: 0.76rem;
+        max-width: 140px;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+
+      .btn-recrop {
+        padding: 3px 6px;
+        font-size: 0.72rem;
+        min-height: 28px;
+      }
+
+      /* Segment 9: Input Bar Alignment */
+      .input-bar {
+        gap: 6px;
+        padding-top: 4px;
+        align-items: center;
+      }
+
+      .btn-camera, .btn-mic {
+        width: 42px;
+        height: 42px;
+        min-width: 42px;
+        padding: 0;
+        font-size: 1.15rem;
+        border-radius: 12px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        flex-shrink: 0;
+      }
+
+      .input-wrapper {
+        flex: 1;
+        min-width: 0;
+      }
+
+      .chat-input {
+        padding: 10px 34px 10px 12px;
+        font-size: 0.9rem;
+        min-height: 42px;
+        border-radius: 12px;
+      }
+
+      .btn-clear-input {
+        right: 8px;
+        font-size: 0.9rem;
+      }
+
+      .btn-send {
+        width: 42px;
+        height: 42px;
+        min-width: 42px;
+        padding: 0;
+        border-radius: 12px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        flex-shrink: 0;
+      }
+
+      .btn-send span {
+        display: none;
+      }
+
+      .btn-send svg {
+        width: 18px;
+        height: 18px;
+      }
+
+      .voice-status-banner {
+        font-size: 0.74rem;
+        padding: 4px 8px;
+        left: 6px;
+        right: 6px;
+        max-width: calc(100% - 12px);
+      }
+
+      /* Segment 10: Syllabus Card */
+      .syllabus-card {
+        padding: 8px 12px;
+        font-size: 0.76rem;
+        border-radius: 10px;
+        gap: 6px;
+        flex-direction: column;
+        align-items: flex-start;
+      }
+
+      .syllabus-tags {
+        gap: 4px;
+      }
+
+      .tag {
+        font-size: 0.7rem;
+        padding: 2px 6px;
+      }
+
+      /* Modals General: Mobile Bottom Sheet & Centered Style */
+      .modal-overlay {
+        padding: 8px;
+        z-index: 1000;
+        align-items: flex-end;
+      }
+
+      .modal-card {
+        padding: 16px 14px;
+        border-radius: 18px 18px 14px 14px;
+        max-height: 92vh;
+        width: 100%;
+        gap: 12px;
+        overflow-y: auto;
+      }
+
+      .modal-title {
+        font-size: 1.05rem;
+      }
+
+      /* Cropper Modal */
+      .cropper-modal-card {
+        max-height: 94vh;
+      }
+
+      .cropper-wrapper {
+        height: 230px;
+        border-radius: 8px;
+      }
+
+      .cropper-toolbar {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 6px;
+        width: 100%;
+      }
+
+      .cropper-toolbar button {
+        min-height: 38px;
+        font-size: 0.8rem;
+        justify-content: center;
+        padding: 6px 10px;
+        border-radius: 8px;
+      }
+
+      #applyCropBtn {
+        grid-column: span 2;
+        font-weight: 700;
+      }
+
+      #cancelCropBtn {
+        grid-column: span 2;
+      }
+
+      /* Quiz Modal */
+      .quiz-modal-card {
+        max-height: 94vh;
+        width: 100%;
+      }
+
+      .quiz-tabs {
+        width: 100%;
+        display: flex;
+        gap: 6px;
+      }
+
+      .quiz-tab-btn {
+        flex: 1;
+        justify-content: center;
+        text-align: center;
+        padding: 7px 6px;
+        font-size: 0.78rem;
+        min-height: 38px;
+      }
+
+      .quiz-filter-pills {
+        overflow-x: auto;
+        flex-wrap: nowrap;
+        -webkit-overflow-scrolling: touch;
+        scrollbar-width: none;
+        padding-bottom: 4px;
+        width: 100%;
+        gap: 6px;
+      }
+
+      .filter-pill {
+        white-space: nowrap;
+        flex-shrink: 0;
+        padding: 5px 12px;
+        font-size: 0.76rem;
+        min-height: 32px;
+      }
+
+      .quiz-body {
+        max-height: calc(88vh - 200px);
+        padding: 4px 2px;
+      }
+
+      .pyq-item-card {
+        padding: 12px 10px;
+        gap: 8px;
+      }
+
+      .pyq-question-text {
+        font-size: 0.88rem;
+      }
+
+      .pyq-options-grid {
+        grid-template-columns: 1fr;
+        gap: 6px;
+      }
+
+      .pyq-option-btn {
+        padding: 9px 12px;
+        font-size: 0.84rem;
+        min-height: 42px;
+      }
+
+      .pyq-action-bar {
+        display: flex;
+        gap: 6px;
+        width: 100%;
+      }
+
+      .btn-reveal-solution, .btn-ask-chat {
+        flex: 1;
+        justify-content: center;
+        padding: 8px 10px;
+        min-height: 36px;
+        font-size: 0.76rem;
+      }
+
+      /* 2D Graph Studio Modal */
+      .graph-canvas-container {
+        height: 220px;
+        border-radius: 10px;
+      }
+
+      #graphModal .modal-card {
+        max-height: 94vh;
+        padding: 14px 12px;
+      }
+
+      #graphFunctionInput {
+        font-size: 0.88rem;
+        padding: 8px 10px;
+        min-width: 120px;
+      }
+
+      #drawGraphBtn {
+        padding: 8px 12px;
+        font-size: 0.82rem;
+        min-height: 36px;
+      }
+
+      .graph-presets-row {
+        gap: 5px;
+        -webkit-overflow-scrolling: touch;
+      }
+
+      .graph-preset-chip {
+        padding: 4px 9px;
+        font-size: 0.72rem;
+        min-height: 30px;
+      }
+
+      .graph-insights-bar {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 6px;
+        padding: 6px 8px;
+      }
+
+      .graph-insight-tag {
+        font-size: 0.72rem;
+        padding: 4px 6px;
+      }
+
+      /* Revision Notebook Modal */
+      #notebookModal .modal-card {
+        max-height: 94vh;
+        padding: 14px 12px;
+      }
+
+      #notebookFilterPills {
+        overflow-x: auto;
+        flex-wrap: nowrap;
+        -webkit-overflow-scrolling: touch;
+        scrollbar-width: none;
+        width: 100%;
+        gap: 6px;
+      }
+
+      #notebookListContainer {
+        max-height: 44vh;
+      }
+
+      .notebook-card-item {
+        padding: 10px 12px;
+      }
+
+      #clearAllNotebookBtn, #exportAllNotebookBtn {
+        width: 100%;
+        justify-content: center;
+        min-height: 38px;
+      }
+
+      /* User Account & Pro Subscription Modal */
+      #authModal .modal-card {
+        max-height: 94vh;
+        padding: 14px 12px;
+        overflow-y: auto;
+      }
+
+      .user-profile-card {
+        padding: 10px 12px;
+        gap: 10px;
+      }
+
+      .user-avatar-circle {
+        width: 40px;
+        height: 40px;
+        font-size: 1rem;
+      }
+
+      .user-name {
+        font-size: 0.9rem;
+      }
+
+      .user-email {
+        font-size: 0.72rem;
+      }
+
+      .plans-grid {
+        grid-template-columns: 1fr !important;
+        gap: 8px;
+      }
+
+      .plan-card {
+        padding: 12px;
+        border-radius: 10px;
+      }
+
+      .plan-title {
+        font-size: 0.85rem;
+      }
+
+      .plan-price {
+        font-size: 1.25rem;
+      }
+
+      .plan-features-list {
+        font-size: 0.72rem;
+        margin-bottom: 8px;
+      }
+
+      .plan-action-btn {
+        padding: 8px;
+        font-size: 0.82rem;
+        min-height: 38px;
+      }
+
+      #qrCodeContainer {
+        width: 160px;
+        height: 160px;
+      }
+
+      #dynamicQrImg {
+        width: 150px;
+        height: 150px;
+      }
+
+      #mobileUpiIntentBtn {
+        min-height: 44px;
+        font-size: 0.88rem;
+      }
+
+      #upiMobileInput, #upiUtrInput {
+        padding: 9px 10px;
+        font-size: 0.9rem;
+        min-height: 40px;
+      }
+
+      #verifyUtrBtn {
+        padding: 9px 12px;
+        font-size: 0.82rem;
+        min-height: 40px;
+      }
+
+      /* Daily Challenge Modal */
+      #challengeModal .modal-card {
+        max-height: 94vh;
+        padding: 14px 12px;
+      }
+
+      #challengeQuestionText {
+        font-size: 0.9rem;
+      }
+
+      #sendChallengeToChatBtn, #challengeNextBtn {
+        width: 100%;
+        justify-content: center;
+        min-height: 38px;
+      }
+    }
+
+    @media (max-width: 400px) {
+      .brand-badge {
+        display: none !important;
+      }
+
+      .header-actions {
+        gap: 4px;
+      }
+
+      .btn-icon, .btn-icon-labeled {
+        width: 34px;
+        height: 34px;
+        min-width: 34px;
+      }
     }

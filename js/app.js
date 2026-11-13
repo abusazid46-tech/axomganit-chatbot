@@ -100,6 +100,43 @@ langBtns.forEach(btn => {
 // Set initial language styling without announcing on cold load
 setLanguage(currentLang, false);
 
+// -------------------------------------------------------------
+// Socratic Hint Mode (Feature A)
+// -------------------------------------------------------------
+let currentHintMode = localStorage.getItem('axomganit_hint_mode') === 'true';
+const hintModeBtn = document.getElementById('hintModeBtn');
+const hintStatusPill = document.getElementById('hintStatusPill');
+
+function updateHintModeUI(announce = false) {
+  if (hintModeBtn && hintStatusPill) {
+    if (currentHintMode) {
+      hintModeBtn.classList.add('active');
+      hintModeBtn.setAttribute('aria-pressed', 'true');
+      hintStatusPill.textContent = 'অন';
+    } else {
+      hintModeBtn.classList.remove('active');
+      hintModeBtn.setAttribute('aria-pressed', 'false');
+      hintStatusPill.textContent = 'বন্ধ';
+    }
+  }
+  localStorage.setItem('axomganit_hint_mode', currentHintMode ? 'true' : 'false');
+  if (announce) {
+    if (currentHintMode) {
+      appendBotMessage("💡 **বাধা ভঙা সংকেত মোড সক্ৰিয় (Socratic Hint Mode ON):** এতিয়া প্ৰশ্ন সমাধান কৰোঁতে একেবাৰতে সমগ্ৰ উত্তৰ প্ৰকাশ কৰা নহ'ব। আপোনাক প্ৰথমে **সংকেত ১ (মূল সূত্ৰ আৰু ধাৰণা)** দিয়া হ'ব, তাৰ পিছত আপুনি বিচৰা অনুসৰি **সংকেত ২ (প্ৰথম ধাপ)** আৰু শেষত **সম্পূৰ্ণ সমাধান** চাব পাৰিব!");
+    } else {
+      appendBotMessage("ℹ️ **সংকেত মোড বন্ধ কৰা হ'ল:** এতিয়া স্বাভাৱিক ধৰণে প্ৰত্যক্ষ সম্পূৰ্ণ সমাধান প্ৰদৰ্শন কৰা হ'ব।");
+    }
+  }
+}
+
+if (hintModeBtn) {
+  hintModeBtn.addEventListener('click', () => {
+    currentHintMode = !currentHintMode;
+    updateHintModeUI(true);
+  });
+}
+updateHintModeUI(false);
+
 // Mode Switching (School vs Competitive)
 modeSchoolBtn.addEventListener('click', () => {
   currentMode = 'school';
@@ -177,12 +214,26 @@ function getOrCreateUserId() {
   return currentUserId;
 }
 
-async function fetchUserProfile() {
+// Generate authenticated HTTP headers with Supabase Bearer JWT when available
+async function getAuthHeaders(extraHeaders = {}) {
+  const headers = { ...extraHeaders };
+  if (supabaseClient) {
+    try {
+      const { data } = await supabaseClient.auth.getSession();
+      if (data?.session?.access_token) {
+        headers['Authorization'] = `Bearer ${data.session.access_token}`;
+      }
+    } catch (e) {}
+  }
   const uid = getOrCreateUserId();
+  headers['x-user-id'] = uid;
+  return headers;
+}
+
+async function fetchUserProfile() {
   try {
-    const res = await fetch(getApiEndpoint('/api/user/profile'), {
-      headers: { 'x-user-id': uid }
-    });
+    const headers = await getAuthHeaders();
+    const res = await fetch(getApiEndpoint('/api/user/profile'), { headers });
     if (res.ok) {
       const data = await res.json();
       if (data && data.profile) {
@@ -250,27 +301,6 @@ function openAuthModalWithQuotaAlert() {
   fetchUserProfile();
 }
 
-async function handlePlanUpgrade(plan, price, durationDays) {
-  const uid = getOrCreateUserId();
-  try {
-    const res = await fetch(getApiEndpoint('/api/user/upgrade'), {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ userId: uid, plan: plan, durationDays: durationDays })
-    });
-    const data = await res.json();
-    if (data && data.success) {
-      currentUserProfile = data.profile;
-      renderUserAuthUI(currentUserProfile);
-      quotaAlertBanner.style.display = 'none';
-      alert(`🎉 ${data.message}\nএতিয়া আপুনি সীমাহীন সমাধান লাভ কৰিব!`);
-      authModal.classList.remove('active');
-    }
-  } catch (err) {
-    alert('চাবস্ক্ৰিপশ্বন সক্ৰিয় কৰাত সমস্যা হৈছে: ' + err.message);
-  }
-}
-
 let currentPaymentOrder = null;
 
 const authPlansView = document.getElementById('authPlansView');
@@ -309,14 +339,11 @@ if (backToPlansBtn) {
 }
 
 async function openUpiPaymentCheckout(planId, price) {
-  const uid = getOrCreateUserId();
   try {
+    const headers = await getAuthHeaders({ 'Content-Type': 'application/json' });
     const res = await fetch(getApiEndpoint('/api/subscription/create-order'), {
       method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'x-user-id': uid
-      },
+      headers,
       body: JSON.stringify({ planId })
     });
 
@@ -383,14 +410,11 @@ if (verifyUtrBtn) {
     utrFeedbackMsg.style.border = '1px solid rgba(59, 130, 246, 0.3)';
     utrFeedbackMsg.innerHTML = '🔄 ছাৰ্ভাৰত UTR অনুৰোধ জমা দিয়া হৈছে...';
 
-    const uid = getOrCreateUserId();
     try {
+      const headers = await getAuthHeaders({ 'Content-Type': 'application/json' });
       const res = await fetch(getApiEndpoint('/api/subscription/submit-utr'), {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'x-user-id': uid
-        },
+        headers,
         body: JSON.stringify({
           orderId: currentPaymentOrder.orderId,
           utr: cleanUtr,
@@ -580,14 +604,13 @@ async function syncSupabaseSessionUser(user) {
   const avatarUrl = user.user_metadata?.avatar_url || '';
   const email = user.email;
 
-  const res = await fetch(getApiEndpoint('/api/user/profile'), {
-    headers: {
-      'x-user-id': user.id,
-      'x-user-email': email,
-      'x-user-name': fullName,
-      'x-user-avatar': avatarUrl
-    }
+  const headers = await getAuthHeaders({
+    'x-user-email': email,
+    'x-user-name': fullName,
+    'x-user-avatar': avatarUrl
   });
+
+  const res = await fetch(getApiEndpoint('/api/user/profile'), { headers });
   if (res.ok) {
     const data = await res.json();
     currentUserProfile = data.profile;
@@ -1296,8 +1319,12 @@ function renderMathInElementSafely(el) {
   }
 }
 
-function parseMarkdownToHtml(src) {
-  let text = src;
+function formatStandardMarkdown(src) {
+  if (!src) return '';
+  // 1. First escape raw HTML characters from source to prevent XSS injection
+  let text = escapeHtml(src);
+
+  // 2. Format bold markdown
   text = text.replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>');
   
   // Format step boxes
@@ -1311,7 +1338,123 @@ function parseMarkdownToHtml(src) {
   });
 
   text = text.replace(/\n\n/g, '<br/><br/>').replace(/\n/g, '<br/>');
+
+  // 3. Strict DOMPurify sanitation if available
+  if (typeof DOMPurify !== 'undefined' && DOMPurify.sanitize) {
+    return DOMPurify.sanitize(text, {
+      ADD_TAGS: ['span', 'div', 'strong', 'br'],
+      ADD_ATTR: ['class', 'style']
+    });
+  }
+
   return text;
+}
+
+// Global Socratic Progressive Disclosure Handler
+window.revealSocraticStep = function(id, step) {
+  const container = document.getElementById('socratic_' + id);
+  if (!container) return;
+  const tracker = document.getElementById('tracker_' + id);
+  const hint2 = document.getElementById('hint2_' + id);
+  const hintFull = document.getElementById('hintFull_' + id);
+  const actions = document.getElementById('actions_' + id);
+
+  if (step === 2) {
+    if (hint2) {
+      hint2.style.display = 'block';
+      renderMathInElementSafely(hint2);
+    }
+    if (tracker) tracker.textContent = 'ধাপ ২ / ৩';
+    if (actions) {
+      actions.innerHTML = `
+        <button type="button" class="btn-reveal-full" onclick="window.revealSocraticStep('${id}', 3)">
+          <span>🎯</span> সম্পূৰ্ণ সমাধান চাওক (View Full Solution)
+        </button>
+      `;
+    }
+  } else if (step === 3) {
+    if (hintFull) {
+      hintFull.style.display = 'block';
+      renderMathInElementSafely(hintFull);
+    }
+    if (tracker) tracker.textContent = 'সম্পূৰ্ণ হ\'ল ✓';
+    if (actions) {
+      actions.innerHTML = `
+        <div style="font-size:0.75rem; color:#10b981; font-weight:700; text-align:center; padding:4px;">
+          ✓ সম্পূৰ্ণ সমাধান প্ৰদৰ্শিত হৈছে
+        </div>
+      `;
+    }
+  }
+};
+
+function parseMarkdownToHtml(src) {
+  let text = src;
+
+  // 1. Socratic Hint Mode Parsing (:::HINT_1::: ... :::HINT_2::: ... :::FULL_SOLUTION:::)
+  if (text.includes(':::HINT_1:::') && text.includes(':::FULL_SOLUTION:::')) {
+    const socraticId = 'soc_' + Math.random().toString(36).substring(2, 9);
+    let hint1 = '';
+    let hint2 = '';
+    let full = '';
+
+    const p1 = text.indexOf(':::HINT_1:::');
+    const p2 = text.indexOf(':::HINT_2:::');
+    const p3 = text.indexOf(':::FULL_SOLUTION:::');
+
+    if (p2 !== -1 && p3 !== -1) {
+      hint1 = text.substring(p1 + 12, p2).trim();
+      hint2 = text.substring(p2 + 12, p3).trim();
+      full = text.substring(p3 + 19).trim();
+    } else if (p3 !== -1) {
+      hint1 = text.substring(p1 + 12, p3).trim();
+      full = text.substring(p3 + 19).trim();
+    }
+
+    const preContent = text.substring(0, p1).trim();
+
+    return `
+      ${preContent ? `<div>${formatStandardMarkdown(preContent)}</div>` : ''}
+      <div class="socratic-hint-container" id="socratic_${socraticId}">
+        <div class="socratic-header-bar">
+          <div class="socratic-header-title"><span>💡</span> বাধা ভঙা সংকেত মোড (Socratic Hints)</div>
+          <div class="socratic-stage-tracker" id="tracker_${socraticId}">ধাপ ১ / ৩</div>
+        </div>
+        <div class="socratic-step-box step-1">
+          ${formatStandardMarkdown(hint1)}
+        </div>
+        ${hint2 ? `
+        <div class="socratic-step-box step-2" id="hint2_${socraticId}" style="display:none;">
+          ${formatStandardMarkdown(hint2)}
+        </div>` : ''}
+        <div class="socratic-step-box step-full" id="hintFull_${socraticId}" style="display:none;">
+          ${formatStandardMarkdown(full)}
+        </div>
+        <div class="socratic-actions-bar" id="actions_${socraticId}">
+          <button type="button" class="btn-reveal-hint" onclick="window.revealSocraticStep('${socraticId}', ${hint2 ? 2 : 3})">
+            <span>🔓</span> ${hint2 ? 'পৰৱৰ্তী সংকেত খোলক (সংকেত ২)' : 'সম্পূৰ্ণ সমাধান চাওক'}
+          </button>
+        </div>
+      </div>
+    `;
+  }
+
+  // 2. Option Elimination Breakdown (:::ELIMINATION_BREAKDOWN::: ... :::END_ELIMINATION:::)
+  if (text.includes(':::ELIMINATION_BREAKDOWN:::')) {
+    text = text.replace(/:::ELIMINATION_BREAKDOWN:::(.*?):::END_ELIMINATION:::/gs, (match, content) => {
+      return `
+        <div class="elimination-card">
+          <div class="elimination-header">
+            <div class="elimination-title"><span>⚡</span> ৩০-ছেকেণ্ড অপচন এলিমিনেশ্বন কৌশল</div>
+            <span class="elimination-badge">ADRE / APSC Trick</span>
+          </div>
+          <div class="elimination-content">${formatStandardMarkdown(content.trim())}</div>
+        </div>
+      `;
+    });
+  }
+
+  return formatStandardMarkdown(text);
 }
 
 function appendUserMessage(text, imageBase64 = null) {
@@ -1795,13 +1938,11 @@ function createStreamingBubble(meta = {}) {
 }
 
 async function solveViaBackendStream({ promptText, imageBase64, mimeType, onChunk }) {
+  const headers = await getAuthHeaders({ 'Content-Type': 'application/json' });
   const uid = getOrCreateUserId();
   const res = await fetch(getApiEndpoint('/api/solve-stream'), {
     method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      'x-user-id': uid
-    },
+    headers,
     body: JSON.stringify({
       prompt: promptText,
       imageBase64: imageBase64,
@@ -1809,7 +1950,8 @@ async function solveViaBackendStream({ promptText, imageBase64, mimeType, onChun
       mode: currentMode,
       lang: currentLang,
       userApiKey: userApiKey,
-      userId: uid
+      userId: uid,
+      hintMode: currentHintMode
     })
   });
 
@@ -1868,19 +2010,18 @@ async function solveViaBackendStream({ promptText, imageBase64, mimeType, onChun
 }
 
 async function solveViaBackendText(promptText) {
+  const headers = await getAuthHeaders({ 'Content-Type': 'application/json' });
   const uid = getOrCreateUserId();
   const res = await fetch(getApiEndpoint('/api/solve'), {
     method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      'x-user-id': uid
-    },
+    headers,
     body: JSON.stringify({
       prompt: promptText,
       mode: currentMode,
       lang: currentLang,
       userApiKey: userApiKey,
-      userId: uid
+      userId: uid,
+      hintMode: currentHintMode
     })
   });
   if (!res.ok) {
@@ -1896,20 +2037,19 @@ async function solveViaBackendText(promptText) {
 }
 
 async function solveViaBackendPhoto(imageBase64, mimeType) {
+  const headers = await getAuthHeaders({ 'Content-Type': 'application/json' });
   const uid = getOrCreateUserId();
   const res = await fetch(getApiEndpoint('/api/solve-photo'), {
     method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      'x-user-id': uid
-    },
+    headers,
     body: JSON.stringify({
       imageBase64: imageBase64,
       mimeType: mimeType,
       mode: currentMode,
       lang: currentLang,
       userApiKey: userApiKey,
-      userId: uid
+      userId: uid,
+      hintMode: currentHintMode
     })
   });
   if (!res.ok) {
@@ -4011,12 +4151,14 @@ function initMoreToolsMenu() {
       moreToolsBtn.setAttribute('aria-expanded', isExpanded ? 'true' : 'false');
     });
 
-    document.addEventListener('click', (e) => {
-      if (!moreToolsDropdown.contains(e.target) && e.target !== moreToolsBtn) {
+    const handleOutsideClick = (e) => {
+      if (!moreToolsDropdown.contains(e.target) && !moreToolsBtn.contains(e.target)) {
         moreToolsDropdown.classList.remove('show');
         moreToolsBtn.setAttribute('aria-expanded', 'false');
       }
-    });
+    };
+    document.addEventListener('click', handleOutsideClick);
+    document.addEventListener('pointerdown', handleOutsideClick);
 
     if (menuItemNotebook) {
       menuItemNotebook.addEventListener('click', () => {
@@ -4048,6 +4190,95 @@ function initMoreToolsMenu() {
     }
   }
 }
+
+// -------------------------------------------------------------
+// Multi-Question Sheet Auto-Detector (Feature C)
+// -------------------------------------------------------------
+function initMultiQuestionDetector() {
+  const detectBtn = document.getElementById('detectMultiQuestionsBtn');
+  if (!detectBtn) return;
+
+  detectBtn.addEventListener('click', async () => {
+    if (!selectedImageBase64) return;
+    const originalText = detectBtn.innerHTML;
+    detectBtn.disabled = true;
+    detectBtn.innerHTML = `<span>⏳</span> স্কেন হৈ আছে...`;
+
+    try {
+      const res = await fetch(getApiEndpoint('/api/detect-questions'), {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          imageBase64: selectedImageBase64,
+          mimeType: selectedImageMime,
+          userApiKey: userApiKey
+        })
+      });
+
+      if (!res.ok) {
+        throw new Error('প্ৰশ্ন চিনাক্তকৰণত বিফল হ\'ল।');
+      }
+
+      const data = await res.json();
+      if (data && data.isMultiQuestion && Array.isArray(data.questions) && data.questions.length > 1) {
+        let listHtml = '';
+        data.questions.forEach((q, idx) => {
+          listHtml += `
+            <button type="button" class="multi-q-btn" onclick="window.selectMultiQuestion(${idx})">
+              <span class="multi-q-badge">${q.number || `প্ৰশ্ন ${idx+1}`}</span>
+              <span class="multi-q-text">${escapeHtml(q.snippet || q.fullText || `প্ৰশ্ন ${idx+1}`)}</span>
+            </button>
+          `;
+        });
+
+        window._detectedQuestions = data.questions;
+        window._detectedImage = selectedImageBase64;
+        window._detectedMime = selectedImageMime;
+
+        const cardHtml = `
+          <div class="multi-q-card">
+            <div class="multi-q-header">
+              <span>📋</span> ছবিত <strong>${data.count} টা প্ৰশ্ন</strong> চিনাক্ত কৰা হৈছে!
+            </div>
+            <div style="font-size:0.82rem; color:var(--text-muted); margin-bottom:8px;">
+              নিৰ্দিষ্ট প্ৰশ্নটোত ক্লিক কৰক, AI-এ কেৱল সেইটো সমাধান কৰিব:
+            </div>
+            <div class="multi-q-list">
+              ${listHtml}
+              <button type="button" class="multi-q-btn" style="border-style:dashed; border-color:var(--accent);" onclick="window.selectMultiQuestion(-1)">
+                <span class="multi-q-badge" style="background:rgba(59,130,246,0.2); color:#60a5fa;">সকলো</span>
+                <span class="multi-q-text">সমগ্ৰ ছবিৰ সকলো প্ৰশ্ন সমাধান কৰক</span>
+              </button>
+            </div>
+          </div>
+        `;
+        appendBotMessage(cardHtml);
+      } else {
+        appendBotMessage("ℹ️ ছবিত ১ টা মূল প্ৰশ্ন চিনাক্ত কৰা হৈছে। সমাধানৰ বাবে 'পঠিয়াওক' বুটামত ক্লিক কৰক বা প্ৰশ্ন লিখক।");
+      }
+    } catch (err) {
+      console.warn("Multi-question detect failed:", err);
+      appendBotMessage(`⚠️ বহু-প্ৰশ্ন স্কেনত সমস্যা হৈছে: ${err.message || 'Error'}`);
+    } finally {
+      detectBtn.disabled = false;
+      detectBtn.innerHTML = originalText;
+    }
+  });
+}
+
+window.selectMultiQuestion = function(index) {
+  if (!window._detectedQuestions) return;
+  if (index === -1) {
+    chatInput.value = "ছবিত থকা সকলো প্ৰশ্ন ধাপে ধাপে সমাধান কৰক";
+    handleSend();
+    return;
+  }
+  const q = window._detectedQuestions[index];
+  if (q) {
+    chatInput.value = `${q.number}: ${q.fullText || q.snippet}`;
+    handleSend();
+  }
+};
 
 // Keyboard Accessibility & Modal Management
 function initKeyboardA11y() {
@@ -4115,6 +4346,7 @@ function initCdnHealthCheck() {
 window.addEventListener('DOMContentLoaded', () => {
   initExamCountdowns();
   initMoreToolsMenu();
+  initMultiQuestionDetector();
   initKeyboardA11y();
   initCdnHealthCheck();
 

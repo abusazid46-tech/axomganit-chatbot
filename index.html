@@ -2,7 +2,7 @@
 <html lang="as">
 <head>
   <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
   <title>Axomগণিত Pro — অসমীয়া গণিত সহায়ক (Std 1–12 & ADRE/APSC)</title>
 
   <!-- PWA & Mobile Web App Meta -->
@@ -53,6 +53,9 @@
   <!-- Supabase Client for Cloud Database & Google Authentication -->
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 
+  <!-- DOMPurify for strict XSS prevention and safe HTML rendering -->
+  <script src="https://cdn.jsdelivr.net/npm/dompurify@3.0.9/dist/purify.min.js"></script>
+
   <link rel="stylesheet" href="css/style.css">
 </head>
 <body>
@@ -91,6 +94,14 @@
           <button class="lang-btn active" data-lang="as" id="langAsBtn" title="কেৱল অসমীয়া (Assamese)">অসমীয়া</button>
           <button class="lang-btn" data-lang="bilingual" id="langBiBtn" title="অসমীয়া + ইংৰাজী শব্দ (Bilingual)">দ্বিভাষিক</button>
           <button class="lang-btn" data-lang="en" id="langEnBtn" title="English Medium">English</button>
+        </div>
+
+        <div class="hint-segment" id="hintSegment">
+          <button id="hintModeBtn" class="hint-mode-btn" type="button" title="বাধা ভঙা সংকেত মোড (Socratic Step-by-Step Hint Mode)" aria-pressed="false">
+            <span class="hint-icon">💡</span>
+            <span>সংকেত মোড</span>
+            <span class="hint-status-pill" id="hintStatusPill">বন্ধ</span>
+          </button>
         </div>
       </div>
 
@@ -231,8 +242,9 @@
         <img id="imagePreviewThumb" class="image-preview-thumb" src="" alt="প্ৰশ্নৰ ছবি" title="ক্ৰপ কৰিবলৈ ক্লিক কৰক" style="cursor:pointer;" />
         <div class="image-preview-info">
           <div class="image-preview-name" id="imagePreviewName">প্ৰশ্নৰ ছবি সংলগ্ন কৰা হৈছে</div>
-          <div style="display:flex; align-items:center; gap:6px; margin-top:2px;">
-            <button id="openRecropBtn" class="btn-recrop" type="button" aria-label="ছবিখন পুনৰ ক্ৰপ কৰক"><span>✂️</span> পুনৰ ক্ৰপ কৰক</button>
+          <div style="display:flex; align-items:center; gap:6px; margin-top:2px; flex-wrap:wrap;">
+            <button id="openRecropBtn" class="btn-recrop" type="button" aria-label="ছবিখন পুনৰ ক্ৰপ কৰক"><span>✂️</span> পুনৰ ক্ৰপ</button>
+            <button id="detectMultiQuestionsBtn" class="btn-recrop btn-detect-multi" type="button" aria-label="ছবিত থকা বহু-প্ৰশ্ন চিনাক্ত কৰক"><span>📋</span> বহু-প্ৰশ্ন স্কেন</button>
             <span style="font-size:0.75rem; color:var(--text-dim);">Vision AI সাজু</span>
           </div>
         </div>

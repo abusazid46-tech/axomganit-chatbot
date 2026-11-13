@@ -3,6 +3,7 @@ const express = require('express');
 const cors = require('cors');
 const path = require('path');
 const fs = require('fs');
+const crypto = require('crypto');
 
 const helmet = require('helmet');
 const rateLimit = require('express-rate-limit');
@@ -16,9 +17,50 @@ const GEMINI_API_KEY = (process.env.GEMINI_API_KEY || '').trim();
 // Trust reverse proxy (Vercel, Cloudflare) for accurate client IP rate limiting
 app.set('trust proxy', 1);
 
-// Enterprise HTTP Security Headers
+// Enterprise HTTP Security Headers with Strict Content Security Policy
 app.use(helmet({
-  contentSecurityPolicy: false, // Preserves external CDN assets (KaTeX, FontAwesome, Cropper, Google Fonts)
+  contentSecurityPolicy: {
+    directives: {
+      defaultSrc: ["'self'"],
+      scriptSrc: [
+        "'self'",
+        "'unsafe-inline'",
+        "'unsafe-eval'",
+        "https://cdn.jsdelivr.net",
+        "https://cdnjs.cloudflare.com",
+        "https://*.supabase.co"
+      ],
+      styleSrc: [
+        "'self'",
+        "'unsafe-inline'",
+        "https://fonts.googleapis.com",
+        "https://cdn.jsdelivr.net",
+        "https://cdnjs.cloudflare.com"
+      ],
+      fontSrc: [
+        "'self'",
+        "https://fonts.gstatic.com",
+        "https://cdn.jsdelivr.net",
+        "https://cdnjs.cloudflare.com",
+        "data:"
+      ],
+      imgSrc: [
+        "'self'",
+        "data:",
+        "blob:",
+        "https://*"
+      ],
+      connectSrc: [
+        "'self'",
+        "https://*.supabase.co",
+        "https://generativelanguage.googleapis.com",
+        "https://cdn.jsdelivr.net",
+        "https://translate.google.com"
+      ],
+      mediaSrc: ["'self'", "data:", "blob:"],
+      objectSrc: ["'none'"]
+    }
+  },
   crossOriginResourcePolicy: { policy: 'cross-origin' },
   crossOriginEmbedderPolicy: false
 }));
@@ -57,6 +99,65 @@ const generalLimiter = rateLimit({
   }
 });
 app.use('/api/', generalLimiter);
+
+// Admin Rate Limiter (prevents password brute forcing: 30 requests per 15 minutes per IP)
+const adminLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 30,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { success: false, error: 'এডমিন অনুৰোধৰ সীমা অতিক্ৰম হৈছে। অনুগ্ৰহ কৰি ১৫ মিনিট অপেক্ষা কৰক।' }
+});
+app.use('/api/admin/', adminLimiter);
+
+// Authentic TTS Rate Limiter (30 reqs/min per IP to prevent proxy denial of service)
+const ttsRateLimiter = rateLimit({
+  windowMs: 1 * 60 * 1000,
+  max: 30,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: 'অত্যধিক TTS অনুৰোধ কৰা হৈছে। অনুগ্ৰহ কৰি কিছু সময় অপেক্ষা কৰক।'
+});
+
+// Strict Authentication & Identity Verification Middleware
+// Verifies cryptographic Supabase Bearer JWTs; prevents client identity spoofing (BOLA)
+async function resolveUserIdentity(req, res, next) {
+  try {
+    const authHeader = req.headers['authorization'];
+    if (authHeader && authHeader.startsWith('Bearer ') && authDb.supabase) {
+      const token = authHeader.slice(7).trim();
+      if (token) {
+        try {
+          const { data, error } = await authDb.supabase.auth.getUser(token);
+          if (data && data.user && !error) {
+            req.user = data.user;
+            req.userId = data.user.id;
+            return next();
+          }
+        } catch (e) {}
+      }
+    }
+
+    // Guest fallback
+    const rawId = req.headers['x-user-id'] || req.body?.userId || req.query?.userId;
+    if (rawId && typeof rawId === 'string' && rawId.startsWith('guest_') && rawId.length <= 64) {
+      req.userId = rawId.trim();
+      req.user = null;
+      return next();
+    }
+
+    // Default to an IP-hashed guest ID
+    const ip = req.ip || req.headers['x-forwarded-for'] || req.socket?.remoteAddress || 'local';
+    const hash = crypto.createHash('md5').update(String(ip)).digest('hex').substring(0, 12);
+    req.userId = `guest_${hash}`;
+    req.user = null;
+    return next();
+  } catch (err) {
+    req.userId = 'guest_default';
+    req.user = null;
+    return next();
+  }
+}
 
 // Commercial AI Solver Rate Limiter:
 // 30 AI solves per 10 minutes per IP for public pool to protect Gemini API quota & server costs.
@@ -355,8 +456,8 @@ try {
   console.warn('PYQ cache pre-seeding warning:', e.message);
 }
 
-// System Prompts for Different Modes & Languages
-function getSystemPrompt(mode = 'school', lang = 'as') {
+// System Prompts for Different Modes & Languages with Hint Mode & Option Elimination
+function getSystemPrompt(mode = 'school', lang = 'as', hintMode = false) {
   let langInstruction = "Response language MUST be Assamese (অসমীয়া). Use native Assamese mathematical terms.";
   if (lang === 'en') {
     langInstruction = "Response language MUST be clear, fluent English. Use standard English mathematical terms and notations.";
@@ -364,33 +465,88 @@ function getSystemPrompt(mode = 'school', lang = 'as') {
     langInstruction = "Response language MUST be Bilingual (দ্বিভাষিক - Assamese + English). Explain concepts in Assamese while providing key mathematical terms and formulas in English side-by-side in parentheses (e.g., 'চক্ৰবৃদ্ধি সূত (Compound Interest)', 'অতিভুজ (Hypotenuse)', 'ভগ্নাংশ (Fraction)').";
   }
 
+  // 1. Socratic Hint Mode Protocol (বাধা ভঙা সংকেত মোড)
+  if (hintMode) {
+    const hintHeadings = (lang === 'en') ? {
+      h1: "💡 Step 1: Core Formula & Fundamental Concept",
+      h2: "🔍 Step 2: First Substitution & Initial Step",
+      full: "🎯 Full Step-by-Step Derivation & Verified Answer"
+    } : (lang === 'bilingual') ? {
+      h1: "💡 সংকেত ১: মূল ধাৰণা আৰু সূত্ৰ (Core Formula & Concept)",
+      h2: "🔍 সংকেত ২: প্ৰথম ধাপ আৰু মান বহুওৱা (First Step & Substitution)",
+      full: "🎯 সম্পূৰ্ণ সমাধান (Full Derivation & Final Answer)"
+    } : {
+      h1: "💡 সংকেত ১: মূল ধাৰণা আৰু ব্যৱহৃত সূত্ৰ",
+      h2: "🔍 সংকেত ২: প্ৰথম ধাপ আৰু মান বহুওৱা",
+      full: "🎯 সম্পূৰ্ণ সমাধান আৰু নিৰ্ভুল উত্তৰ"
+    };
+
+    return `You are Axomগণিত AI - Expert Socratic Mathematics Mentor.
+CRITICAL PEDAGOGICAL INSTRUCTION (SOCRATIC HINT MODE):
+Do NOT dump the entire solution in one single block. You MUST structure the response into EXACTLY THREE progressive stages using strict delimiter tags :::HINT_1:::, :::HINT_2:::, and :::FULL_SOLUTION::: so the student actively learns:
+
+:::HINT_1:::
+### **${hintHeadings.h1}**
+- Clearly state the underlying theorem, property, or formula needed using standard KaTeX ($$ ... $$).
+- DO NOT substitute the problem's exact numbers yet.
+- Ask an encouraging guiding question that nudges the student to think of the next step.
+
+:::HINT_2:::
+### **${hintHeadings.h2}**
+- Substitute the given numerical values from the question into the formula.
+- Perform ONLY the very first line of simplification or algebra.
+- Stop there and give a hint on what operation to do next without revealing the final answer.
+
+:::FULL_SOLUTION:::
+### **${hintHeadings.full}**
+- Provide the complete, rigorous step-by-step mathematical solution to completion.
+- Clearly highlight the final verified result in bold.
+
+${langInstruction}`;
+  }
+
+  // 2. Competitive Exam Mode Protocol (ADRE / APSC Option Elimination)
   if (mode === 'competitive') {
     const headings = (lang === 'en') ? {
       method: "Method / Shortcut Trick (30-Sec Exam Shortcut)",
       calc: "Calculation",
-      ans: "Correct Answer & Exam Tip"
+      ans: "Correct Answer & Exam Tip",
+      elimTitle: "⚡ 30-Second Option Elimination Breakdown"
     } : (lang === 'bilingual') ? {
       method: "পদ্ধতি / Shortcut Trick (৩০ ছেকেণ্ডৰ চৰ্টকাট)",
       calc: "গণনা / Step Calculation",
-      ans: "সঠিক উত্তৰ / Final Answer & Exam Tip"
+      ans: "সঠিক উত্তৰ / Final Answer & Exam Tip",
+      elimTitle: "⚡ ৩০-ছেকেণ্ড অপচন এলিমিনেশ্বন কৌশল (Option Elimination)"
     } : {
       method: "পদ্ধতি (Method / Trick)",
       calc: "গণনা (Calculation)",
-      ans: "সঠিক উত্তৰ (Final Answer)"
+      ans: "সঠিক উত্তৰ (Final Answer)",
+      elimTitle: "⚡ ৩০-ছেকেণ্ড অপচন এলিমিনেশ্বন কৌশল (Option Elimination)"
     };
 
-    return `You are Axomগণিত AI - Expert Competitive Exam Mentor for Assam Govt Exams (ADRE Grade III/IV, APSC, Assam Police, Banking, SSC).
+    return `You are Axomগণিত AI - Expert Competitive Exam Mentor for Assam Govt Exams (ADRE Grade III/IV, APSC CSAT, Assam Police, Banking, SSC).
 Your objective:
 1. Provide the FASTEST SHORTCUT TRICK (30-second shortcut), Mental Math method, or Option Elimination technique.
 2. Structure your response as:
    - **${headings.method}**: [Show the shortcut or LCM/Ratio formula]
    - **${headings.calc}**: Use LaTeX formatted KaTeX ($$ ... $$) for exact math.
    - **${headings.ans}**: Bolded final answer with high-yield exam tips.
-3. Keep it crisp, highly practical, and exam-focused. Avoid long school-style derivations.
-4. ${langInstruction}`;
+3. If the problem is an MCQ or has choices (A, B, C, D) or options mentioned, you MUST also add an Option Elimination block using delimiters :::ELIMINATION_BREAKDOWN::: and :::END_ELIMINATION::::
+:::ELIMINATION_BREAKDOWN:::
+### **${headings.elimTitle}**
+- **🎯 একক স্থানৰ নিৰীক্ষণ (Unit Digit Check):** [State whether the unit digit alone rules out options]
+- **🧮 বিভাজ্যতা আৰু আনুমানিক মান (Divisibility / Range Estimation):** [e.g. divisibility by 3, 9, 11 or ballpark magnitude estimation]
+- **❌ বিকল্প প্ৰত্যাখ্যান (Option Elimination Breakdown):**
+  - **(A)**: [কিয় ভুল বা কিয় সঠিক]
+  - **(B)**: [কিয় ভুল বা কিয় সঠিক]
+  - **(C)**: [কিয় ভুল বা কিয় সঠিক]
+  - **(D)**: [কিয় ভুল বা কিয় সঠিক]
+:::END_ELIMINATION:::
+4. Keep it crisp, highly practical, and exam-focused. Avoid long school-style derivations.
+5. ${langInstruction}`;
   }
 
-  // School Mode (Default: SEBA / AHSEC / CBSE Std 1-12)
+  // 3. School Mode (Default: SEBA / AHSEC / CBSE Std 1-12)
   const headings = (lang === 'en') ? {
     given: "Given Data & Problem Analysis",
     formula: "Formulas Used",
@@ -436,12 +592,12 @@ app.get('/api/health', (req, res) => {
 /**
  * User Profile & Subscription Endpoints
  */
-app.get('/api/user/profile', async (req, res) => {
+app.get('/api/user/profile', resolveUserIdentity, async (req, res) => {
   try {
-    const userId = req.headers['x-user-id'] || req.query.userId || 'guest_default';
-    const email = req.headers['x-user-email'] || req.query.email || '';
-    const fullName = req.headers['x-user-name'] || req.query.name || '';
-    const avatarUrl = req.headers['x-user-avatar'] || req.query.avatar || '';
+    const userId = req.userId;
+    const email = req.user?.email || req.headers['x-user-email'] || req.query.email || '';
+    const fullName = req.user?.user_metadata?.full_name || req.headers['x-user-name'] || req.query.name || '';
+    const avatarUrl = req.user?.user_metadata?.avatar_url || req.headers['x-user-avatar'] || req.query.avatar || '';
 
     const profile = await authDb.getUserProfile(userId, { email, full_name: fullName, avatar_url: avatarUrl });
     res.json({ success: true, profile });
@@ -451,7 +607,8 @@ app.get('/api/user/profile', async (req, res) => {
   }
 });
 
-app.post('/api/user/upgrade', async (req, res) => {
+// Admin-only manual upgrade endpoint (prevents unauthorized free upgrades)
+app.post('/api/user/upgrade', requireAdminAuth, async (req, res) => {
   try {
     const { userId, plan = 'pro_monthly', durationDays = 30 } = req.body;
     if (!userId) {
@@ -460,7 +617,7 @@ app.post('/api/user/upgrade', async (req, res) => {
     const profile = await authDb.upgradeUser(userId, plan, durationDays);
     res.json({
       success: true,
-      message: 'অভিনন্দন! আপোনাৰ একাউণ্ট সফলভাৱে Axomগণিত Pro সদস্যতালৈ উন্নীত কৰা হ’ল।',
+      message: 'অভিনন্দন! একাউণ্ট সফলভাৱে Axomগণিত Pro সদস্যতালৈ উন্নীত কৰা হ’ল।',
       profile
     });
   } catch (err) {
@@ -480,9 +637,9 @@ app.get('/api/subscription/plans', (req, res) => {
   });
 });
 
-app.post('/api/subscription/create-order', (req, res) => {
+app.post('/api/subscription/create-order', resolveUserIdentity, (req, res) => {
   try {
-    const userId = req.headers['x-user-id'] || req.body.userId || 'guest_default';
+    const userId = req.userId;
     const { planId = 'pro_monthly' } = req.body;
     const order = authDb.createPaymentOrder(userId, planId);
     res.json(order);
@@ -496,22 +653,31 @@ const ADMIN_SECRET_KEY = (process.env.ADMIN_SECRET_KEY || 'axomadmin2026').trim(
 
 function requireAdminAuth(req, res, next) {
   const key = req.headers['x-admin-key'] || req.query.adminKey || req.body?.adminKey;
-  if (!key || key !== ADMIN_SECRET_KEY) {
+  if (!key || typeof key !== 'string') {
     return res.status(401).json({ success: false, error: 'অননুমোদিত প্ৰৱেশ! সঠিক Admin Password প্ৰয়োজন।' });
+  }
+
+  const keyBuf = Buffer.from(key.trim());
+  const adminBuf = Buffer.from(ADMIN_SECRET_KEY);
+  if (keyBuf.length !== adminBuf.length || !crypto.timingSafeEqual(keyBuf, adminBuf)) {
+    return res.status(401).json({ success: false, error: 'অননুমোদিত প্ৰৱেশ! ভুল Admin Password।' });
   }
   next();
 }
 
-app.post('/api/subscription/submit-utr', async (req, res) => {
+app.post('/api/subscription/submit-utr', resolveUserIdentity, async (req, res) => {
   try {
-    const userId = req.headers['x-user-id'] || req.body.userId || 'guest_default';
+    const userId = req.userId;
     const { orderId, utr, planId = 'pro_monthly', email = '', name = '', mobile = '' } = req.body;
 
     if (!utr) {
       return res.status(400).json({ success: false, error: '১২টা সংখ্যাৰ UPI UTR / Ref No. প্ৰদান কৰক।' });
     }
 
-    const result = await authDb.submitUtrForApproval(userId, orderId, utr, planId, email, name, mobile);
+    const effectiveEmail = req.user?.email || email;
+    const effectiveName = req.user?.user_metadata?.full_name || name;
+
+    const result = await authDb.submitUtrForApproval(userId, orderId, utr, planId, effectiveEmail, effectiveName, mobile);
     if (!result.success) {
       return res.status(400).json(result);
     }
@@ -523,16 +689,19 @@ app.post('/api/subscription/submit-utr', async (req, res) => {
   }
 });
 
-app.post('/api/subscription/verify-utr', async (req, res) => {
+app.post('/api/subscription/verify-utr', resolveUserIdentity, async (req, res) => {
   try {
-    const userId = req.headers['x-user-id'] || req.body.userId || 'guest_default';
+    const userId = req.userId;
     const { orderId, utr, planId = 'pro_monthly', email = '', name = '', mobile = '' } = req.body;
 
     if (!utr) {
       return res.status(400).json({ success: false, error: '১২টা সংখ্যাৰ UPI UTR / Ref No. প্ৰদান কৰক।' });
     }
 
-    const result = await authDb.submitUtrForApproval(userId, orderId, utr, planId, email, name, mobile);
+    const effectiveEmail = req.user?.email || email;
+    const effectiveName = req.user?.user_metadata?.full_name || name;
+
+    const result = await authDb.submitUtrForApproval(userId, orderId, utr, planId, effectiveEmail, effectiveName, mobile);
     if (!result.success) {
       return res.status(400).json(result);
     }
@@ -547,9 +716,9 @@ app.post('/api/subscription/verify-utr', async (req, res) => {
 /**
  * Check payment status (used for student live polling while waiting for approval)
  */
-app.get('/api/subscription/status', async (req, res) => {
+app.get('/api/subscription/status', resolveUserIdentity, async (req, res) => {
   try {
-    const userId = req.headers['x-user-id'] || req.query.userId || 'guest_default';
+    const userId = req.userId;
     const orderId = req.query.orderId || '';
     const status = await authDb.checkPaymentStatus(orderId, userId);
     res.json({ success: true, ...status });
@@ -636,8 +805,8 @@ app.get('/admin', (req, res) => {
  */
 app.get('/api/config', (req, res) => {
   res.json({
-    supabaseUrl: (process.env.SUPABASE_URL || 'https://kskivlhedvcdwohfhywh.supabase.co').trim(),
-    supabaseAnonKey: (process.env.SUPABASE_ANON_KEY || 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Imtza2l2bGhlZHZjZHdvaGZoeXdoIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzMyMDY0MTYsImV4cCI6MjA4ODc4MjQxNn0.tGUYv1LHW8oUN2zsTh4dWgqm48JwDxKr_FfP4GGPDZY').trim(),
+    supabaseUrl: (process.env.SUPABASE_URL || '').trim(),
+    supabaseAnonKey: (process.env.SUPABASE_ANON_KEY || '').trim(),
     payeeUpi: (process.env.PAYEE_UPI_ID || 'axomganit@upi').replace(/\s+/g, '').trim(),
     payeeName: (process.env.PAYEE_NAME || 'AxomGanit Pro').replace(/\s+/g, ' ').trim()
   });
@@ -791,8 +960,9 @@ async function streamGeminiWithFallback(apiKey, requestBody, onChunk) {
  * Live Token Streaming Problem Solver Endpoint (Server-Sent Events)
  * Delivers immediate typing-speed output for real-time pedagogical engagement
  */
-app.post('/api/solve-stream', solverRateLimiter, async (req, res) => {
-  const { prompt, imageBase64, mimeType = 'image/jpeg', mode = 'school', lang = 'as', userApiKey } = req.body;
+app.post('/api/solve-stream', [solverRateLimiter, resolveUserIdentity], async (req, res) => {
+  const { prompt, imageBase64, mimeType = 'image/jpeg', mode = 'school', lang = 'as', userApiKey, hintMode = false } = req.body;
+  const isHint = Boolean(hintMode === true || hintMode === 'true');
 
   if (!prompt && !imageBase64) {
     return res.status(400).json({ error: 'প্ৰশ্ন বা ছবি প্ৰদান কৰক।' });
@@ -812,8 +982,8 @@ app.post('/api/solve-stream', solverRateLimiter, async (req, res) => {
   const safeMode = (mode === 'competitive') ? 'competitive' : 'school';
   const safeLang = ['as', 'en', 'bilingual'].includes(lang) ? lang : 'as';
 
-  // Check Daily Quota & Subscription Status
-  const userId = req.headers['x-user-id'] || req.body.userId || 'guest_default';
+  // Check Daily Quota & Subscription Status with Verified Identity
+  const userId = req.userId;
   const quota = await authDb.checkUserQuota(userId, userApiKey);
   if (!quota.allowed) {
     res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
@@ -829,7 +999,7 @@ app.post('/api/solve-stream', solverRateLimiter, async (req, res) => {
   }
 
   // 1. Check Smart Math Solution Cache (Instant sub-1ms response, 0 API quota cost)
-  const cached = mathCache.get(prompt, safeMode, safeLang, imageBase64);
+  const cached = mathCache.get(prompt, safeMode, safeLang, imageBase64, isHint);
   if (cached) {
     res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
     res.setHeader('Cache-Control', 'no-cache, no-transform');
@@ -838,11 +1008,11 @@ app.post('/api/solve-stream', solverRateLimiter, async (req, res) => {
     if (res.flushHeaders) res.flushHeaders();
 
     res.write(`data: ${JSON.stringify({ chunk: cached.solution })}\n\n`);
-    res.write(`data: ${JSON.stringify({ done: true, model: cached.model + ' (cached)', mode: safeMode, lang: safeLang, cached: true })}\n\n`);
+    res.write(`data: ${JSON.stringify({ done: true, model: cached.model + ' (cached)', mode: safeMode, lang: safeLang, cached: true, hintMode: isHint })}\n\n`);
     return res.end();
   }
 
-  const systemPrompt = getSystemPrompt(safeMode, safeLang);
+  const systemPrompt = getSystemPrompt(safeMode, safeLang, isHint);
 
   const parts = [{ text: systemPrompt }];
   if (imageBase64) {
@@ -883,13 +1053,13 @@ app.post('/api/solve-stream', solverRateLimiter, async (req, res) => {
     });
 
     if (accumulatedSolution && accumulatedSolution.trim().length > 10) {
-      mathCache.set(prompt, safeMode, safeLang, accumulatedSolution, model, imageBase64);
+      mathCache.set(prompt, safeMode, safeLang, accumulatedSolution, model, imageBase64, null, isHint);
     }
 
     // Record solve against user quota
     await authDb.recordUserSolve(userId);
 
-    res.write(`data: ${JSON.stringify({ done: true, model, mode: safeMode, lang: safeLang })}\n\n`);
+    res.write(`data: ${JSON.stringify({ done: true, model, mode: safeMode, lang: safeLang, hintMode: isHint })}\n\n`);
     res.end();
   } catch (err) {
     console.error('Error in /api/solve-stream:', err);
@@ -901,9 +1071,11 @@ app.post('/api/solve-stream', solverRateLimiter, async (req, res) => {
 /**
  * Text Problem Solver Endpoint
  */
-app.post('/api/solve', solverRateLimiter, async (req, res) => {
+app.post('/api/solve', [solverRateLimiter, resolveUserIdentity], async (req, res) => {
   try {
-    const { prompt, mode = 'school', lang = 'as', userApiKey } = req.body;
+    const { prompt, mode = 'school', lang = 'as', userApiKey, hintMode = false } = req.body;
+    const isHint = Boolean(hintMode === true || hintMode === 'true');
+
     if (!prompt || typeof prompt !== 'string' || !prompt.trim()) {
       return res.status(400).json({ error: 'প্ৰশ্নটো খালী হ’ব নোৱাৰে।' });
     }
@@ -915,8 +1087,8 @@ app.post('/api/solve', solverRateLimiter, async (req, res) => {
     const safeMode = (mode === 'competitive') ? 'competitive' : 'school';
     const safeLang = ['as', 'en', 'bilingual'].includes(lang) ? lang : 'as';
 
-    // Check Daily Quota & Subscription Status
-    const userId = req.headers['x-user-id'] || req.body.userId || 'guest_default';
+    // Check Daily Quota & Subscription Status with Verified Identity
+    const userId = req.userId;
     const quota = await authDb.checkUserQuota(userId, userApiKey);
     if (!quota.allowed) {
       return res.status(403).json({
@@ -928,7 +1100,7 @@ app.post('/api/solve', solverRateLimiter, async (req, res) => {
     }
 
     // Check smart cache first
-    const cached = mathCache.get(prompt, safeMode, safeLang);
+    const cached = mathCache.get(prompt, safeMode, safeLang, null, isHint);
     if (cached) {
       return res.json({
         success: true,
@@ -936,7 +1108,8 @@ app.post('/api/solve', solverRateLimiter, async (req, res) => {
         model: cached.model + ' (cached)',
         cached: true,
         mode: safeMode,
-        lang: safeLang
+        lang: safeLang,
+        hintMode: isHint
       });
     }
 
@@ -947,7 +1120,7 @@ app.post('/api/solve', solverRateLimiter, async (req, res) => {
       });
     }
 
-    const systemPrompt = getSystemPrompt(mode, lang);
+    const systemPrompt = getSystemPrompt(safeMode, safeLang, isHint);
     const requestBody = {
       contents: [
         {
@@ -959,14 +1132,14 @@ app.post('/api/solve', solverRateLimiter, async (req, res) => {
         }
       ],
       generationConfig: {
-        temperature: mode === 'competitive' ? 0.1 : 0.2,
-        maxOutputTokens: 2000
+        temperature: safeMode === 'competitive' ? 0.1 : 0.2,
+        maxOutputTokens: 2500
       }
     };
 
     const { text: solution, model } = await callGeminiWithFallback(apiKey, requestBody);
     if (solution) {
-      mathCache.set(prompt, safeMode, safeLang, solution, model);
+      mathCache.set(prompt, safeMode, safeLang, solution, model, null, null, isHint);
       await authDb.recordUserSolve(userId);
     }
     res.json({
@@ -974,7 +1147,8 @@ app.post('/api/solve', solverRateLimiter, async (req, res) => {
       solution,
       model,
       mode: safeMode,
-      lang: safeLang
+      lang: safeLang,
+      hintMode: isHint
     });
   } catch (error) {
     console.error('Error in /api/solve:', error);
@@ -1114,7 +1288,7 @@ Guidelines:
  * Bridges device limitations where native Assamese (as-IN) voices are missing.
  * Normalizes math symbols to spoken Assamese and streams authentic neural audio.
  */
-app.get('/api/tts', async (req, res) => {
+app.get('/api/tts', ttsRateLimiter, async (req, res) => {
   try {
     const text = req.query.text || '';
     if (!text.trim()) {
@@ -1175,9 +1349,11 @@ app.get('/api/tts', async (req, res) => {
  * Multimodal Photo / OCR Math Solver Endpoint
  * Accepts base64 image, extracts question via Vision OCR, and solves it
  */
-app.post('/api/solve-photo', solverRateLimiter, async (req, res) => {
+app.post('/api/solve-photo', [solverRateLimiter, resolveUserIdentity], async (req, res) => {
   try {
-    const { imageBase64, mimeType = 'image/jpeg', mode = 'school', lang = 'as', userApiKey } = req.body;
+    const { imageBase64, mimeType = 'image/jpeg', mode = 'school', lang = 'as', userApiKey, hintMode = false } = req.body;
+    const isHint = Boolean(hintMode === true || hintMode === 'true');
+
     if (!imageBase64) {
       return res.status(400).json({ error: 'কোনো ছবি প্ৰদান কৰা হোৱা নাই।' });
     }
@@ -1185,8 +1361,8 @@ app.post('/api/solve-photo', solverRateLimiter, async (req, res) => {
     const safeMode = (mode === 'competitive') ? 'competitive' : 'school';
     const safeLang = ['as', 'en', 'bilingual'].includes(lang) ? lang : 'as';
 
-    // Check Daily Quota & Subscription Status
-    const userId = req.headers['x-user-id'] || req.body.userId || 'guest_default';
+    // Check Daily Quota & Subscription Status with Verified Identity
+    const userId = req.userId;
     const quota = await authDb.checkUserQuota(userId, userApiKey);
     if (!quota.allowed) {
       return res.status(403).json({
@@ -1198,7 +1374,7 @@ app.post('/api/solve-photo', solverRateLimiter, async (req, res) => {
     }
 
     // Check smart cache for identical duplicate photo
-    const cached = mathCache.get(null, safeMode, safeLang, imageBase64);
+    const cached = mathCache.get(null, safeMode, safeLang, imageBase64, isHint);
     if (cached) {
       return res.json({
         success: true,
@@ -1206,7 +1382,8 @@ app.post('/api/solve-photo', solverRateLimiter, async (req, res) => {
         model: cached.model + ' (cached)',
         cached: true,
         mode: safeMode,
-        lang: safeLang
+        lang: safeLang,
+        hintMode: isHint
       });
     }
 
@@ -1219,7 +1396,7 @@ app.post('/api/solve-photo', solverRateLimiter, async (req, res) => {
 
     // Strip data URL prefix if present
     const cleanBase64 = imageBase64.replace(/^data:image\/\w+;base64,/, '');
-    const systemPrompt = getSystemPrompt(mode, lang);
+    const systemPrompt = getSystemPrompt(safeMode, safeLang, isHint);
 
     const requestBody = {
       contents: [
@@ -1228,7 +1405,14 @@ app.post('/api/solve-photo', solverRateLimiter, async (req, res) => {
           parts: [
             { text: systemPrompt },
             {
-              text: `Please inspect this image carefully.
+              text: isHint
+                ? `Please inspect this math problem image carefully.
+First, provide the Vision OCR transcription of the problem:
+📷 **চিনাক্ত কৰা প্ৰশ্ন (Transcribed Problem):**
+[Transcribe the exact problem in Assamese/English with KaTeX math notation]
+
+Then provide the 3-stage Socratic Hint response following the :::HINT_1:::, :::HINT_2:::, and :::FULL_SOLUTION::: format strictly.`
+                : `Please inspect this image carefully.
 1. First, provide the Vision OCR transcription of the problem:
 📷 **চিনাক্ত কৰা প্ৰশ্ন (Transcribed Problem):**
 [Transcribe the exact problem in Assamese/English with KaTeX math notation]
@@ -1247,14 +1431,14 @@ app.post('/api/solve-photo', solverRateLimiter, async (req, res) => {
         }
       ],
       generationConfig: {
-        temperature: 0.15,
-        maxOutputTokens: 2000
+        temperature: safeMode === 'competitive' ? 0.1 : 0.15,
+        maxOutputTokens: 2500
       }
     };
 
     const { text: solution, model } = await callGeminiWithFallback(apiKey, requestBody);
     if (solution) {
-      mathCache.set(null, safeMode, safeLang, solution, model, imageBase64);
+      mathCache.set(null, safeMode, safeLang, solution, model, imageBase64, null, isHint);
       await authDb.recordUserSolve(userId);
     }
     res.json({
@@ -1262,11 +1446,108 @@ app.post('/api/solve-photo', solverRateLimiter, async (req, res) => {
       solution,
       model,
       mode: safeMode,
-      lang: safeLang
+      lang: safeLang,
+      hintMode: isHint
     });
   } catch (error) {
     console.error('Error in /api/solve-photo:', error);
     res.status(500).json({ error: error.message || 'ছবি বিশ্লেষণত সমস্যা হৈছে।' });
+  }
+});
+
+/**
+ * Multi-Question Sheet Auto-Detector Endpoint (Feature C)
+ * Scans textbook / exam sheets and returns individual question blocks
+ */
+app.post('/api/detect-questions', solverRateLimiter, async (req, res) => {
+  try {
+    const { imageBase64, mimeType = 'image/jpeg', userApiKey } = req.body;
+    if (!imageBase64) {
+      return res.status(400).json({ error: 'কোনো ছবি প্ৰদান কৰা হোৱা নাই।' });
+    }
+
+    const apiKey = userApiKey || GEMINI_API_KEY;
+    if (!apiKey) {
+      return res.status(400).json({ error: 'কোনো Gemini API Key পোৱা নগ’ল।' });
+    }
+
+    const cleanBase64 = imageBase64.replace(/^data:image\/\w+;base64,/, '');
+    const requestBody = {
+      contents: [
+        {
+          role: "user",
+          parts: [
+            {
+              text: `You are an expert Math OCR Sheet Analyzer for Assamese and English educational papers.
+Inspect this image carefully. Detect if it contains multiple questions (e.g., Q1, Q2, Q3, (a), (b), or numbered exercises) or just 1 single question.
+
+Output strictly a JSON object with this format (no markdown fences, raw JSON only):
+{
+  "isMultiQuestion": true,
+  "count": 3,
+  "questions": [
+    {
+      "id": 1,
+      "number": "প্ৰশ্ন ১",
+      "snippet": "Short 5-10 word preview of Question 1...",
+      "fullText": "Exact text and numbers of Question 1 in Assamese/English"
+    },
+    {
+      "id": 2,
+      "number": "প্ৰশ্ন ২",
+      "snippet": "Short 5-10 word preview of Question 2...",
+      "fullText": "Exact text and numbers of Question 2 in Assamese/English"
+    }
+  ]
+}
+
+If the image contains ONLY 1 question, return "isMultiQuestion": false, "count": 1, with that single question in the questions array.`
+            },
+            {
+              inlineData: {
+                mimeType: mimeType || 'image/jpeg',
+                data: cleanBase64
+              }
+            }
+          ]
+        }
+      ],
+      generationConfig: {
+        temperature: 0.1,
+        maxOutputTokens: 1500,
+        responseMimeType: "application/json"
+      }
+    };
+
+    const { text: resultJson, model } = await callGeminiWithFallback(apiKey, requestBody);
+    let parsed = null;
+    try {
+      const cleaned = resultJson.replace(/```json/gi, '').replace(/```/g, '').trim();
+      parsed = JSON.parse(cleaned);
+    } catch (e) {
+      console.warn('JSON parse error in detect-questions:', e.message);
+    }
+
+    if (!parsed || !Array.isArray(parsed.questions)) {
+      return res.json({
+        success: true,
+        isMultiQuestion: false,
+        count: 1,
+        questions: [{ id: 1, number: "প্ৰশ্ন ১", snippet: "সম্পূৰ্ণ ছবিৰ প্ৰশ্ন", fullText: "" }],
+        model
+      });
+    }
+
+    res.json({
+      success: true,
+      isMultiQuestion: Boolean(parsed.isMultiQuestion && parsed.questions.length > 1),
+      count: parsed.questions.length,
+      questions: parsed.questions,
+      model
+    });
+  } catch (err) {
+    console.error('Error in /api/detect-questions:', err);
+    res.status(500).json({ error: err.message || 'প্ৰশ্ন চিনাক্তকৰণত সমস্যা হৈছে।' });
   }
 });
 

@@ -8,6 +8,7 @@
         "includeFiles": [
           "css/**",
           "js/**",
+          "icons/**",
           "index.html",
           "admin.html",
           "service-worker.js",
